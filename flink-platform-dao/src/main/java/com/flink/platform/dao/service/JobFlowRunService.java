@@ -7,6 +7,8 @@ import com.flink.platform.common.enums.ExecutionStatus;
 import com.flink.platform.common.exception.ExecutionRejectedException;
 import com.flink.platform.dao.entity.JobFlowRun;
 import com.flink.platform.dao.mapper.JobFlowRunMapper;
+import com.flink.platform.dao.view.FlowRunDailyStatusCount;
+import com.flink.platform.dao.view.FlowRunDailySummary;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.MapUtils;
@@ -16,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.HashMap;
@@ -29,6 +32,8 @@ import static com.flink.platform.common.enums.ExecutionStatus.RUNNING;
 import static com.flink.platform.common.enums.ExecutionStatus.UNFINISHED_STATUSES;
 import static com.flink.platform.common.enums.ExecutionStatus.WAITING;
 import static com.flink.platform.common.exception.ExecutionRejectedException.Reason.MISSING_STATE;
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.toMap;
 import static org.apache.commons.collections4.CollectionUtils.isNotEmpty;
 
 /** job config info. */
@@ -215,5 +220,18 @@ public class JobFlowRunService extends ServiceImpl<JobFlowRunMapper, JobFlowRun>
     public List<Map<String, Object>> countJobFlowRunGroupByStatus(
             Long workspaceId, LocalDateTime startTime, LocalDateTime endTime) {
         return baseMapper.countJobFlowRunGroupByStatus(workspaceId, startTime, endTime);
+    }
+
+    public List<FlowRunDailySummary> listDailyStatusTrend(Long workspaceId, LocalDate rangeStart, LocalDate rangeEnd) {
+        var countResult = baseMapper
+                .selectFlowRunCountsByDayAndStatus(workspaceId, rangeStart.atStartOfDay(), rangeEnd.atStartOfDay())
+                .stream()
+                .collect(groupingBy(
+                        FlowRunDailyStatusCount::date,
+                        toMap(FlowRunDailyStatusCount::status, FlowRunDailyStatusCount::count)));
+        return rangeStart
+                .datesUntil(rangeEnd)
+                .map(date -> new FlowRunDailySummary(date, countResult.getOrDefault(date, Map.of())))
+                .toList();
     }
 }
