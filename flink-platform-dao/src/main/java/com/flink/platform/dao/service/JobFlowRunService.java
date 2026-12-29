@@ -2,16 +2,20 @@ package com.flink.platform.dao.service;
 
 import com.baomidou.dynamic.datasource.annotation.DS;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.flink.platform.common.enums.ExecutionStatus;
 import com.flink.platform.common.exception.ExecutionRejectedException;
 import com.flink.platform.dao.entity.JobFlowRun;
 import com.flink.platform.dao.mapper.JobFlowRunMapper;
+import com.flink.platform.dao.query.JobFlowRunPageQuery;
 import com.flink.platform.dao.view.FlowRunDailyStatusCount;
 import com.flink.platform.dao.view.FlowRunDailySummary;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -32,6 +36,7 @@ import static com.flink.platform.common.enums.ExecutionStatus.RUNNING;
 import static com.flink.platform.common.enums.ExecutionStatus.UNFINISHED_STATUSES;
 import static com.flink.platform.common.enums.ExecutionStatus.WAITING;
 import static com.flink.platform.common.exception.ExecutionRejectedException.Reason.MISSING_STATE;
+import static java.util.Objects.nonNull;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.toMap;
 import static org.apache.commons.collections4.CollectionUtils.isNotEmpty;
@@ -42,6 +47,27 @@ import static org.apache.commons.collections4.CollectionUtils.isNotEmpty;
 @DS("master_platform")
 @RequiredArgsConstructor(onConstructor_ = @Autowired)
 public class JobFlowRunService extends ServiceImpl<JobFlowRunMapper, JobFlowRun> {
+
+    public IPage<JobFlowRun> pageRuns(JobFlowRunPageQuery query) {
+        var statuses = query.getStatuses();
+        var queryWrapper = new QueryWrapper<JobFlowRun>()
+                .lambda()
+                .select(JobFlowRun.class, field -> !"flow".equals(field.getProperty()))
+                .eq(nonNull(query.getId()), JobFlowRun::getId, query.getId())
+                .eq(nonNull(query.getFolderId()), JobFlowRun::getFolderId, query.getFolderId())
+                .in(!statuses.isEmpty(), JobFlowRun::getStatus, statuses)
+                .likeRight(StringUtils.isNotEmpty(query.getName()), JobFlowRun::getName, query.getName())
+                .like(StringUtils.isNotEmpty(query.getTag()), JobFlowRun::getTags, query.getTag())
+                .nested(nonNull(query.getStartTime()) && nonNull(query.getEndTime()), qw -> qw.isNull(
+                                JobFlowRun::getEndTime)
+                        .or()
+                        .between(JobFlowRun::getEndTime, query.getStartTime(), query.getEndTime()));
+        if ("-id".equals(query.getSort())) {
+            queryWrapper.orderByDesc(JobFlowRun::getId);
+        }
+
+        return page(new Page<JobFlowRun>(query.getPage(), query.getSize()), queryWrapper);
+    }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public @Nullable JobFlowRun lockForUpdate(Long flowRunId) {
