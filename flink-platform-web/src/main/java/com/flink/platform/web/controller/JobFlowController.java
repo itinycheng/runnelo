@@ -53,7 +53,6 @@ import static com.flink.platform.common.constants.JobConstant.USER_ID;
 import static com.flink.platform.common.enums.EntityType.FLOW;
 import static com.flink.platform.common.enums.JobFlowStatus.DELETE;
 import static com.flink.platform.common.enums.JobFlowStatus.OFFLINE;
-import static com.flink.platform.common.enums.JobFlowStatus.ONLINE;
 import static com.flink.platform.common.enums.JobFlowStatus.SCHEDULING;
 import static com.flink.platform.common.enums.JobFlowType.JOB_FLOW;
 import static com.flink.platform.common.enums.JobFlowType.JOB_LIST;
@@ -117,10 +116,6 @@ public class JobFlowController {
         jobFlow.setUserId(loginUser.getId());
         jobFlow.setWorkspaceId(RequestContext.requireWorkspaceId());
         jobFlow.setStatus(OFFLINE);
-        if (JOB_LIST.equals(jobFlow.getType())) {
-            jobFlow.setStatus(ONLINE);
-            jobFlow.setFlow(new JobFlowDag());
-        }
         return jobFlowService.createInFolder(jobFlow) ? success(jobFlow.getId()) : failure(SERVICE_ERROR);
     }
 
@@ -142,15 +137,12 @@ public class JobFlowController {
         jobFlowRequest.setWorkspaceId(null);
         jobFlowRequest.setFolderId(null);
 
-        if (!OFFLINE.equals(jobFlowRequest.getStatus())) {
-            jobFlowService.updateById(jobFlowRequest.getJobFlow());
-            return success(jobFlowRequest.getId());
-        }
-
-        var job = jobInfoService.findRunnableJobUsingJobFlow(jobFlowRequest.getId());
-        if (job != null) {
-            return failure(
-                    FLOW_ALREADY_IN_USE, "Workflow is already used in workflow : %s".formatted(job.getJobFlowId()));
+        if (OFFLINE.equals(jobFlowRequest.getStatus())) {
+            var job = jobInfoService.findRunnableJobUsingJobFlow(jobFlowRequest.getId());
+            if (job != null) {
+                return failure(
+                        FLOW_ALREADY_IN_USE, "Workflow is already used in workflow : %s".formatted(job.getJobFlowId()));
+            }
         }
 
         jobFlowService.updateById(jobFlowRequest.getJobFlow());
@@ -182,6 +174,11 @@ public class JobFlowController {
     @GetMapping(value = "/copy/{flowId}")
     public ResultInfo<Long> copy(
             @PathVariable Long flowId, @RequestAttribute(value = Constant.SESSION_USER) User loginUser) {
+        var original = jobFlowService.getById(flowId);
+        if (original.getType() == JOB_LIST) {
+            return failure(INVALID_STATUS, "Unable to copy JOB_LIST job");
+        }
+
         var jobFlow = jobFlowService.cloneJobFlow(flowId, loginUser.getId());
         return success(jobFlow.getId());
     }

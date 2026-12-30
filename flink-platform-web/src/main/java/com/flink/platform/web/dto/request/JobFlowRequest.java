@@ -17,7 +17,6 @@ import java.util.stream.Collectors;
 
 import static com.flink.platform.common.enums.ExpiryPolicy.FIXED_DURATION;
 import static com.flink.platform.common.enums.JobFlowType.JOB_FLOW;
-import static com.flink.platform.common.enums.JobFlowType.JOB_LIST;
 import static com.flink.platform.web.quartz.QuartzUtil.hasValidScheduleInterval;
 import static org.apache.commons.collections4.CollectionUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
@@ -27,7 +26,7 @@ import static org.apache.commons.lang3.StringUtils.isNotBlank;
 @NoArgsConstructor
 public class JobFlowRequest {
 
-    private static final Set<JobFlowType> VALID_TYPE = Set.of(JOB_FLOW, JOB_LIST);
+    private static final Set<JobFlowType> VALID_TYPE = Set.of(JOB_FLOW);
 
     @Delegate
     private final JobFlow jobFlow = new JobFlow();
