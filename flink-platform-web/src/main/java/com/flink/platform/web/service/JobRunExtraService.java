@@ -8,7 +8,6 @@ import com.flink.platform.dao.entity.JobRunInfo;
 import com.flink.platform.dao.entity.result.JobCallback;
 import com.flink.platform.dao.service.JobFlowRunService;
 import com.flink.platform.dao.service.JobRunInfoService;
-import com.flink.platform.web.enums.Variable;
 import com.flink.platform.web.variable.VariableResolver;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.collections4.MapUtils;
@@ -80,11 +79,9 @@ public class JobRunExtraService {
 
         var params = jobRun.getParams();
         if (MapUtils.isNotEmpty(params)) {
-            for (var entry : params.entrySet()) {
-                var name = entry.getKey();
-                var sqlVar = Variable.matchPrefix(name);
-                if (sqlVar != null) {
-                    variableMap.put(name, sqlVar.apply(entry.getValue()));
+            for (var name : params.keySet()) {
+                if (name.startsWith("${script")) {
+                    throw new RuntimeException("Script variables are no longer supported: " + name);
                 }
             }
         }
